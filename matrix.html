@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Sort tasks by urgency and importance and download your Eisenhower matrix as a PDF.">
+<meta name="theme-color" content="#28154d">
+<title>Eisenhower Matrix</title>
+<style>
+  :root {
+    color-scheme: light;
+    font-family: "Aptos", "Segoe UI", system-ui, sans-serif;
+    color: #211836;
+    background: #f7f6fa;
+    --purple: #4a2391;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  main { width: min(100% - 2rem, 62rem); margin: clamp(1rem, 5vw, 3.5rem) auto 2rem; }
+  .intro {
+    padding: clamp(1.3rem, 4.3vw, 2.65rem);
+    border-radius: 1.1rem;
+    background: #28154d;
+    color: #fff;
+    border-top: .3rem solid #a996ff;
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 1.3rem;
+  }
+  h1 { margin: 0; font-size: clamp(2rem, 5.4vw, 3.55rem); line-height: 1.05; letter-spacing: -.045em; }
+  .intro p { margin: .85rem 0 0; color: #e3dbf4; line-height: 1.5; }
+  button {
+    border: 0;
+    border-radius: .55rem;
+    display: inline-flex;
+    align-items: center;
+    gap: .55rem;
+    min-height: 2.85rem;
+    padding: .65rem 1rem;
+    font: inherit;
+    font-weight: 700;
+    background: #e4d9ff;
+    color: #28154d;
+    cursor: pointer;
+  }
+  button:hover { background: #f3ecff; }
+  button:focus-visible { outline: 3px solid white; outline-offset: 3px; }
+  .matrix {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .9rem;
+    margin-top: .9rem;
+  }
+  .quadrant {
+    padding: clamp(1rem, 3vw, 1.5rem);
+    border: 1px solid var(--edge);
+    border-radius: .85rem;
+    background: var(--tint);
+    min-width: 0;
+  }
+  .do { --tint: #eee6ff; --edge: #d9c9f6; --ink: #532293; }
+  .schedule { --tint: #e5f5f0; --edge: #c6e6dc; --ink: #185b4c; }
+  .delegate { --tint: #fff0e7; --edge: #efdbc9; --ink: #783c1e; }
+  .eliminate { --tint: #eeeff5; --edge: #dbdeea; --ink: #474c64; }
+  .criteria { margin: 0 0 .35rem; color: var(--ink); font-size: .875rem; font-weight: 700; }
+  h2 { margin: 0; font-size: clamp(1.45rem, 3vw, 1.85rem); line-height: 1.15; letter-spacing: -.025em; }
+  .hint { margin: .4rem 0 .9rem; color: #50485d; line-height: 1.45; }
+  textarea {
+    display: block;
+    width: 100%;
+    min-height: 7.25rem;
+    padding: .75rem .85rem;
+    border: 1px solid var(--edge);
+    border-radius: .55rem;
+    background: #fff;
+    color: #211836;
+    font: inherit;
+    line-height: 1.55;
+    resize: vertical;
+  }
+  textarea::placeholder { color: #686174; }
+  textarea:focus { outline: 2px solid var(--purple); outline-offset: 2px; }
+  #status { margin: .85rem .15rem 0; color: #554b64; font-size: .875rem; line-height: 1.4; min-height: 1.25rem; }
+  @media (max-width: 39rem) { .matrix { grid-template-columns: 1fr; } }
+  @media (forced-colors: active) { button { border: 1px solid ButtonText; } }
+</style>
+</head>
+<body>
+<main>
+  <header class="intro">
+    <div>
+      <h1>Eisenhower Matrix</h1>
+      <p>Sort your tasks by urgency and importance. Put one task on each line.</p>
+    </div>
+    <button id="download" type="button">Download PDF</button>
+  </header>
+  <div class="matrix">
+    <section class="quadrant do" data-colour="#eee6ff">
+      <p class="criteria" id="do-criteria">Important and urgent</p>
+      <h2><label for="do">Do now</label></h2>
+      <p class="hint" id="do-hint">Tasks that matter and need attention soon.</p>
+      <textarea id="do" rows="4" aria-describedby="do-criteria do-hint" placeholder="Add tasks…"></textarea>
+    </section>
+    <section class="quadrant schedule" data-colour="#e5f5f0">
+      <p class="criteria" id="schedule-criteria">Important and not urgent</p>
+      <h2><label for="schedule">Schedule</label></h2>
+      <p class="hint" id="schedule-hint">Tasks that matter and can be planned for later.</p>
+      <textarea id="schedule" rows="4" aria-describedby="schedule-criteria schedule-hint" placeholder="Add tasks…"></textarea>
+    </section>
+    <section class="quadrant delegate" data-colour="#fff0e7">
+      <p class="criteria" id="delegate-criteria">Urgent and less important</p>
+      <h2><label for="delegate">Delegate</label></h2>
+      <p class="hint" id="delegate-hint">Time-sensitive tasks someone else could take on.</p>
+      <textarea id="delegate" rows="4" aria-describedby="delegate-criteria delegate-hint" placeholder="Add tasks…"></textarea>
+    </section>
+    <section class="quadrant eliminate" data-colour="#eeeff5">
+      <p class="criteria" id="eliminate-criteria">Neither important nor urgent</p>
+      <h2><label for="eliminate">Drop</label></h2>
+      <p class="hint" id="eliminate-hint">Tasks you can take off your list.</p>
+      <textarea id="eliminate" rows="4" aria-describedby="eliminate-criteria eliminate-hint" placeholder="Add tasks…"></textarea>
+    </section>
+  </div>
+  <p id="status" role="status"></p>
+</main>
+<script>
+  const fields = [...document.querySelectorAll("textarea")];
+  const status = document.querySelector("#status");
+  const draftKey = "eisenhower-matrix-draft-v1";
+  const savedMessage = "Draft saved automatically in this browser.";
+  let draftAvailable = true;
+
+  try {
+    const draft = JSON.parse(localStorage.getItem(draftKey) || "{}");
+    for (const field of fields) {
+      if (typeof draft?.[field.id] === "string") field.value = draft[field.id];
+    }
+    status.textContent = savedMessage;
+  } catch {
+    status.textContent = "Download a PDF to keep a copy of your work.";
+  }
+
+  for (const field of fields) {
+    field.addEventListener("input", () => {
+      try {
+        const draft = Object.fromEntries(fields.map(field => [field.id, field.value]));
+        localStorage.setItem(draftKey, JSON.stringify(draft));
+        draftAvailable = true;
+      } catch {
+        draftAvailable = false;
+      }
+      status.textContent = draftAvailable ? savedMessage : "Download a PDF to keep a copy of your work.";
+    });
+  }
+
+  const paper = { width: 842, height: 595, margin: 34, gap: 14, cardHeight: 220 };
+  const cardWidth = (paper.width - paper.margin * 2 - paper.gap) / 2;
+  const lineHeight = 17;
+  const linesPerCard = 8;
+  const font = 'Arial, sans-serif';
+  const textFont = '12px ' + font;
+
+  function wrapTask(context, task, width) {
+    const lines = [];
+    let line = "";
+    for (const word of task.match(/\S+/gu) || []) {
+      const candidate = line ? line + " " + word : word;
+      if (context.measureText(candidate).width <= width) {
+        line = candidate;
+        continue;
+      }
+      if (line) lines.push(line);
+      line = "";
+      for (const character of word) {
+        if (line && context.measureText(line + character).width > width) {
+          lines.push(line);
+          line = "";
+        }
+        line += character;
+      }
+    }
+    if (line) lines.push(line);
+    return lines;
+  }
+
+  function renderPages() {
+    const canvas = document.createElement("canvas");
+    canvas.width = paper.width * 2;
+    canvas.height = paper.height * 2;
+    const context = canvas.getContext("2d", { alpha: false });
+    context.scale(2, 2);
+    context.font = textFont;
+    const cards = fields.map(field => {
+      const section = field.closest("section");
+      const lines = field.value.split(/\r?\n/u).flatMap(task =>
+        wrapTask(context, task, cardWidth - 48).map((text, index) => ({ text, bullet: index === 0 }))
+      );
+      return { title: section.querySelector("label").textContent, criteria: section.querySelector(".criteria").textContent, colour: section.dataset.colour, lines };
+    });
+    const pageCount = Math.max(1, ...cards.map(card => Math.ceil(card.lines.length / linesPerCard)));
+
+    return Array.from({ length: pageCount }, (_, page) => {
+      context.fillStyle = "#fff";
+      context.fillRect(0, 0, paper.width, paper.height);
+      context.fillStyle = "#28154d";
+      context.font = 'bold 30px ' + font;
+      context.fillText("Eisenhower Matrix", paper.margin, 61);
+
+      cards.forEach((card, index) => {
+        const x = paper.margin + (index % 2) * (cardWidth + paper.gap);
+        const y = 85 + Math.floor(index / 2) * (paper.cardHeight + paper.gap);
+        context.fillStyle = card.colour;
+        context.fillRect(x, y, cardWidth, paper.cardHeight);
+        context.fillStyle = "#28154d";
+        context.font = 'bold 11px ' + font;
+        context.fillText(card.criteria, x + 16, y + 22);
+        context.font = 'bold 21px ' + font;
+        context.fillText(card.title, x + 16, y + 50);
+        context.font = textFont;
+        const start = page * linesPerCard;
+        card.lines.slice(start, start + linesPerCard).forEach(({ text, bullet }, row) => {
+          const baseline = y + 75 + row * lineHeight;
+          if (bullet) context.fillText("•", x + 16, baseline);
+          context.fillText(text, x + 29, baseline);
+        });
+      });
+
+      if (pageCount > 1) {
+        context.font = '11px ' + font;
+        context.fillText(`Page ${page + 1} of ${pageCount}`, paper.margin, 565);
+      }
+      const jpeg = atob(canvas.toDataURL("image/jpeg", 0.94).split(",")[1]);
+      return Uint8Array.from(jpeg, character => character.charCodeAt(0));
+    });
+  }
+
+  // Package the rendered pages as an A4 landscape PDF using byte offsets for the cross-reference table.
+  function createPdf(images) {
+    const encoder = new TextEncoder();
+    const parts = [];
+    const offsets = [0];
+    let length = 0;
+    function append(part) {
+      const bytes = typeof part === "string" ? encoder.encode(part) : part;
+      parts.push(bytes);
+      length += bytes.length;
+    }
+    function object(id, ...contents) {
+      offsets[id] = length;
+      append(id + " 0 obj\n");
+      contents.forEach(append);
+      append("\nendobj\n");
+    }
+
+    append("%PDF-1.4\n");
+    append(Uint8Array.of(37, 226, 227, 207, 211, 10));
+    object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+    const pageIds = images.map((_, index) => 3 + index * 3);
+    object(2, `<< /Type /Pages /Count ${pageIds.length} /Kids [${pageIds.map(id => id + " 0 R").join(" ")}] >>`);
+
+    const { width, height } = paper;
+    images.forEach((image, index) => {
+      const page = pageIds[index];
+      const content = `q ${width} 0 0 ${height} 0 0 cm /Matrix Do Q`;
+      object(page, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] /Resources << /XObject << /Matrix ${page + 2} 0 R >> >> /Contents ${page + 1} 0 R >>`);
+      object(page + 1, `<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
+      object(page + 2, `<< /Type /XObject /Subtype /Image /Width ${width * 2} /Height ${height * 2} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${image.length} >>\nstream\n`, image, "\nendstream");
+    });
+
+    const xrefStart = length;
+    append(`xref\n0 ${offsets.length}\n0000000000 65535 f \n`);
+    offsets.slice(1).forEach(offset => append(String(offset).padStart(10, "0") + " 00000 n \n"));
+    append(`trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF\n`);
+    return new Blob(parts, { type: "application/pdf" });
+  }
+
+  document.querySelector("#download").addEventListener("click", () => {
+    try {
+      const url = URL.createObjectURL(createPdf(renderPages()));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "Eisenhower_Matrix.pdf";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+      status.textContent = "PDF download started.";
+    } catch {
+      status.textContent = "The PDF could not download. Please try again.";
+    }
+  });
+</script>
+</body>
+</html>
